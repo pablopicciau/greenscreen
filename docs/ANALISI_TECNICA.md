@@ -348,9 +348,22 @@ riserva quella inutilizzata viene restituita. Risultato: 2.7 GB in tutto
 
 ### 3.14 Interfaccia grafica
 
-PySide6 (LGPL-3.0) resta la scelta proposta per un'app Windows nativa;
-alternativa più rapida da sviluppare: Gradio (Apache-2.0). In questa fase si è
-data priorità al motore e alla riga di comando.
+| Opzione | Esito | Motivo |
+|---|---|---|
+| PySide6 / Qt (LGPL-3.0) | rimandata | app nativa più ricca (anche riproduzione video), ma ~250 MB da installare e più codice |
+| Gradio (Apache-2.0) | scartata per ora | pagina nel browser, rapida da scrivere; i file vanno "caricati" (copiati) e serve un'altra decina di pacchetti |
+| **tkinter (incluso in Python)** | **scelta** | finestra nativa di Windows senza installare nulla, finestre standard di scelta dei file, anteprima con Pillow |
+
+La finestra (`greenframe/gui.py`, avvio con `Green Frame.bat` o
+`python -m greenframe`) segue il flusso naturale: video, quadri, impostazioni
+in parole semplici (misure del pannello in cm, "ritaglia" o "quadro intero",
+luci e ombre in percentuale), anteprima di qualunque fotogramma con il
+cursore (originale e risultato affiancati), creazione dei Reel con barra di
+avanzamento, tempo stimato e pulsante Annulla. Il lavoro gira in un thread
+separato (la finestra resta reattiva); il motore (PyTorch) si carica in
+sottofondo all'apertura. L'analisi viene salvata accanto al video e riusata
+finché le misure del pannello non cambiano. Un lavoro annullato non lascia
+file a metà.
 
 ### 3.15 Estensione generativa (facoltativa)
 
@@ -698,7 +711,8 @@ occlusioni lunghe). Versione originale → versione attuale.
 | 3f | ricerca sullo stato dell'arte, prove su video reali, rimozione dei marcatori | **fatto** (3.16) |
 | 3b | modalità assistita ArUco/AprilTag | da fare (facoltativa) |
 | 4 | segmentazione AI per pannello bianco | da fare (facoltativa) |
-| 5 | interfaccia PySide6, correzione manuale degli angoli, coda di esportazione | da fare |
+| 5 | finestra del programma (scelta dei file, anteprima, esportazione di più quadri, annulla) | **fatto** (tkinter) |
+| 5b | correzione manuale degli angoli nella finestra | da fare |
 
 **Prossimo passo consigliato:** provare il programma su una ripresa reale
 (con il video di debug) e tarare i parametri sui risultati.

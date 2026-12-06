@@ -1,6 +1,8 @@
 """Interfaccia a riga di comando.
 
-Esempi (PowerShell o prompt dei comandi, dalla cartella del progetto)::
+Senza argomenti (``python -m greenframe``) si apre la finestra del programma
+(vedi ``gui.py``). Esempi (PowerShell o prompt dei comandi, dalla cartella del
+progetto)::
 
     # Tutto in un colpo: analisi + video finale
     python -m greenframe run --video ripresa.mp4 --image quadro.jpg --out reel.mp4
@@ -102,6 +104,14 @@ def _outputs_for(images: list[str], out: str) -> list[str]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    if argv is None:
+        argv = sys.argv[1:]
+    if not argv:
+        # Senza argomenti si apre la finestra (python -m greenframe).
+        from .gui import main as gui_main
+
+        gui_main()
+        return 0
     ap = argparse.ArgumentParser(
         prog="greenframe",
         description="Green Frame Replacer: sostituisce il pannello verde tenuto in mano con un'immagine.",
