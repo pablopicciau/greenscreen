@@ -1,0 +1,2 @@
+# I file .bat devono avere le fine riga di Windows: git non le converte.
+*.bat -text

@@ -28,6 +28,7 @@ Scelte e motivazioni
 from __future__ import annotations
 
 import functools
+import os
 import json
 import queue
 import shutil
@@ -51,9 +52,27 @@ _FMT_420 = {"yuv420p", "yuvj420p", "nv12", "nv21", "yuv420p10le", "yuv420p10be",
             "yuv420p12le", "yuv420p16le", "p016le"}
 
 
+def _winget_tool(name: str) -> str | None:
+    """ffmpeg/ffprobe installati con winget (Windows) ma non ancora nel PATH.
+
+    Subito dopo ``winget install Gyan.FFmpeg`` (lo fa anche l'installazione
+    automatica) il PATH aggiornato vale solo per le finestre aperte dopo un
+    nuovo accesso a Windows: qui li si trova comunque.
+    """
+    if os.name != "nt" or not os.environ.get("LOCALAPPDATA"):
+        return None
+    base = Path(os.environ["LOCALAPPDATA"]) / "Microsoft" / "WinGet"
+    link = base / "Links" / f"{name}.exe"
+    if link.exists():
+        return str(link)
+    for cand in sorted(base.glob(f"Packages/Gyan.FFmpeg*/*/bin/{name}.exe"), reverse=True):
+        return str(cand)
+    return None
+
+
 def find_ffmpeg() -> str | None:
-    """Percorso dell'eseguibile ffmpeg (PATH o imageio-ffmpeg)."""
-    exe = shutil.which("ffmpeg")
+    """Percorso dell'eseguibile ffmpeg (PATH, winget su Windows o imageio-ffmpeg)."""
+    exe = shutil.which("ffmpeg") or _winget_tool("ffmpeg")
     if exe:
         return exe
     try:
@@ -66,7 +85,7 @@ def find_ffmpeg() -> str | None:
 
 def find_ffprobe() -> str | None:
     """Percorso di ffprobe, se disponibile (accanto a ffmpeg o nel PATH)."""
-    exe = shutil.which("ffprobe")
+    exe = shutil.which("ffprobe") or _winget_tool("ffprobe")
     if exe:
         return exe
     ff = find_ffmpeg()

@@ -11,3 +11,8 @@ output/
 samples/generated/
 *.track.json
 .pytest_cache/
+
+# Scaricati dall'installazione per Windows (installazione/installa.ps1)
+installazione/uv/
+installazione/python/
+installazione/cache/

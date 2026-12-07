@@ -12,6 +12,40 @@ trasferite sul quadro. Pensato per Reel Instagram da 15 secondi.
 * Si analizza il video **una volta** e poi si generano tanti Reel quanti sono
   i quadri da promuovere.
 
+## Scarica e installa (Windows, il modo più semplice)
+
+Pagina di download: **<https://github.com/pablopicciau/greenscreen/releases/latest>**
+
+1. Nella pagina, in fondo alla sezione **Assets**, scarica
+   **GreenFrameReplacer-Windows.zip**.
+2. Tasto destro sul file scaricato → **Proprietà** → spunta **Annulla blocco**
+   (in basso) → **OK**. Così Windows non bloccherà i file del programma.
+3. Tasto destro sul file → **Estrai tutto…** → come destinazione scrivi
+   `C:\` → **Estrai**. Nasce la cartella `C:\GreenFrameReplacer`: è la
+   cartella del programma.
+4. Apri `C:\GreenFrameReplacer` e fai doppio clic su
+   **Installa Green Frame.bat**. Se compare «Windows ha protetto il PC»:
+   **Ulteriori informazioni** → **Esegui comunque**.
+5. Aspetta: la prima volta scarica da solo Python e il motore per la scheda
+   video NVIDIA (circa 3-4 GB, da 10 a 30 minuti). Alla fine il programma si
+   apre e sul desktop c'è l'icona **Green Frame Replacer**.
+
+**Aggiornare**: doppio clic su **Aggiorna Green Frame.bat** nella stessa
+cartella. Scarica l'ultima versione da GitHub (non serve un account), aggiorna
+quello che serve e riapre il programma.
+
+**Disinstallare**: cancella la cartella `C:\GreenFrameReplacer` e l'icona sul
+desktop. Tutto, anche Python, sta dentro quella cartella. I tuoi video, i
+quadri e i Reel sono altrove e non vengono toccati.
+
+Servono Windows 10 o 11, circa 8 GB liberi sul disco e la connessione a
+internet solo durante installazione e aggiornamenti.
+
+Novità della versione 0.3: **editor del tracciamento** per correggere il
+quadro col mouse fotogramma per fotogramma, **foglio di prova dei verdi** e
+comando `verifica` per scegliere il colore del pannello, installazione e
+aggiornamento con un doppio clic.
+
 Novità della versione 0.2 (dettagli e misure in `docs/ANALISI_TECNICA.md`):
 
 * **precisione delle linee 6 volte migliore** (errore medio sugli angoli da
@@ -36,7 +70,10 @@ Documentazione:
 * [`docs/ANALISI_TECNICA.md`](docs/ANALISI_TECNICA.md): architettura,
   alternative valutate, licenze, rischi, risultati misurati.
 
-## Installazione (Windows)
+## Installazione manuale (Windows, per chi sviluppa)
+
+Se hai già scaricato il progetto con git, `Installa Green Frame.bat` fa
+comunque tutto da solo. Questi sono i passi a mano:
 
 1. **Python 3.11-3.13** da <https://www.python.org/downloads/>
    (durante l'installazione spunta *Add python.exe to PATH*).
@@ -322,7 +359,10 @@ greenframe/           pacchetto Python
   gui.py              finestra del programma (tkinter)
   cli.py              riga di comando (senza argomenti apre la finestra)
   assets/             icona del programma
-Green Frame.bat       avvio della finestra con un doppio clic
+Green Frame.bat           avvio della finestra con un doppio clic
+Installa Green Frame.bat  installazione automatica (Windows): Python, PyTorch, librerie, icona
+Aggiorna Green Frame.bat  aggiornamento all'ultima versione da GitHub
+installazione/            script PowerShell dell'installazione e dell'aggiornamento
 tools/
   make_synthetic_video.py   video di prova con verità di riferimento
   make_reveal_video.py      scena "reveal": di spalle, ti giri e mostri un quadro grande
