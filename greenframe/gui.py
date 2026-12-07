@@ -145,6 +145,7 @@ class App(tk.Tk):
         self.preview_pil = None                # immagine mostrata (PIL), riscalata alla finestra
         self.showing_result = False            # l'anteprima mostra già un risultato
         self.preview_tk = None
+        self.frame_cache = None                # fotogrammi già letti per l'editor (stesso video)
         self.phase_t0 = time.time()
         self._build_style()
         self._build_ui()
@@ -291,6 +292,9 @@ class App(tk.Tk):
         self.time_label.grid(row=0, column=2, padx=(8, 8))
         self.preview_btn = ttk.Button(nav, text="Mostra l'anteprima", command=self.show_preview)
         self.preview_btn.grid(row=0, column=3)
+        # Editor del tracciamento: controlla e correggi il quadro fotogramma per fotogramma.
+        self.editor_btn = ttk.Button(nav, text="Correggi il tracciamento…", command=self.open_editor)
+        self.editor_btn.grid(row=0, column=4, padx=(8, 0))
 
     def _build_bottom(self, parent):
         parent.columnconfigure(0, weight=1)
@@ -380,6 +384,7 @@ class App(tk.Tk):
         self.video = path
         self.info = None
         self.track = None
+        self.frame_cache = None
         self.outputs = []
         self.video_name.configure(text=Path(path).name)
         self.video_details.configure(text="lettura…")
@@ -505,6 +510,32 @@ class App(tk.Tk):
 
         self._run("Preparazione dell'anteprima…", job)
 
+    def open_editor(self):
+        """Apre l'editor del tracciamento sul fotogramma mostrato (analizzando prima, se serve)."""
+        if self.busy or not self.video:
+            return
+        settings = self._settings()
+        painting = self._selected_painting()
+        frame = int(round(self.slider.get()))
+
+        def job():
+            cfg = settings.to_config()
+            track = self._ensure_track(settings, cfg)
+            self.q.put(("editor", track, cfg, painting, frame))
+
+        self._run("Preparazione dell'editor…", job)
+
+    def _on_edits_saved(self, track):
+        """L'editor ha salvato: il Reel e l'anteprima useranno le correzioni."""
+        from .track_edit import describe
+
+        self.track = track
+        self._log(f"Correzioni del tracciamento salvate: {describe(track.edits)}.")
+        self._refresh_preview_if_shown()
+
+    def _on_frame_cache(self, cache):
+        self.frame_cache = cache
+
     def export(self):
         if self.busy:
             return
@@ -620,6 +651,15 @@ class App(tk.Tk):
                                        "pannello che per la telecamera è giallo/oliva).\n"
                                        "Per scegliere il verde giusto: foglio di prova e comando "
                                        "«verifica» (guida alle riprese, «Pannello stampato»).")
+        elif kind == "editor":
+            from .editor import EditorWindow
+
+            _, track, cfg, painting, frame = msg
+            cache = self.frame_cache if (self.frame_cache is not None
+                                         and self.frame_cache.video_path == self.video) else None
+            EditorWindow(self, self.video, track, str(track_path_for(self.video)), cfg,
+                         painting=painting, start_frame=frame, cache=cache,
+                         on_saved=self._on_edits_saved, on_cache=self._on_frame_cache)
         elif kind == "preview_raw":
             self.showing_result = False
             self._show_images([msg[1]], "originale")
@@ -684,7 +724,7 @@ class App(tk.Tk):
 
     def _refresh_buttons(self):
         ready = not self.busy
-        for b in (self.export_btn, self.preview_btn):
+        for b in (self.export_btn, self.preview_btn, self.editor_btn):
             b.state(["!disabled"] if ready and self.video else ["disabled"])
         if ready and not self.paintings:
             self.export_btn.state(["disabled"])

@@ -96,9 +96,52 @@ programma (il motore di calcolo si carica in pochi secondi):
    l'originale a sinistra e il risultato a destra. La prima volta il video
    viene analizzato (circa mezzo minuto per un Reel da 15 s); l'analisi viene
    salvata accanto al video e riusata.
-5. **Crea i Reel**: i video finali vanno nella cartella «Reel» accanto al
+5. Se in qualche punto il quadro non combacia: **Correggi il tracciamento…**
+   (vedi sotto).
+6. **Crea i Reel**: i video finali vanno nella cartella «Reel» accanto al
    video (oppure dove scegli con **Cambia…**). Una barra mostra l'avanzamento,
    **Annulla** interrompe; alla fine **Guarda il Reel** e **Apri la cartella**.
+
+### Correggere il tracciamento fotogramma per fotogramma
+
+![Editor del tracciamento: angolo trascinato con la lente, quadro in trasparenza, timeline colorata](docs/immagini/editor.jpg)
+
+Il pulsante **Correggi il tracciamento…** (sotto l'anteprima) apre l'editor
+sul fotogramma che stai guardando. Il flusso è quello dei programmi
+professionali (Mocha, Nuke, Blender): il tracciamento automatico fa il grosso,
+tu sistemi solo dove serve.
+
+* La **timeline** in basso è colorata: verde = pannello misurato, arancio =
+  da controllare (un lato ricostruito o posizione solo prevista), magenta e
+  viola = corretto da te, azzurro = ritracciato, grigio = escluso, scuro =
+  nessun quadro. **Prossimo dubbio** salta al prossimo tratto arancio.
+* **Trascina un angolo** per spostarlo, oppure trascina **dentro** il quadro
+  per spostarlo tutto. Mentre trascini compare una **lente** che ingrandisce
+  4 volte; il quadro scelto si vede in trasparenza al suo posto.
+* Ogni correzione diventa una **chiave** (triangolino sulla timeline): nel suo
+  fotogramma il quadro è esattamente dove l'hai messo, e la correzione si
+  estende con dolcezza ai fotogrammi vicini (12 di default, regolabile). Tra
+  due chiavi vicine la correzione viene interpolata.
+* **Aggancia ai bordi** (A) rifinisce gli angoli sul bordo vero del verde,
+  con la stessa precisione dell'analisi.
+* **Ritraccia** «All'indietro» / «In avanti» fa ripartire il tracker dalla
+  posizione corretta, fino alla chiave successiva o finché vede il pannello:
+  utile dove il tracker si era perso.
+* **Crea il quadro qui** (N) mette un quadro dove il tracker non l'ha trovato.
+  Si può anche tracciare tutto a mano: una chiave ogni pochi fotogrammi, quelli
+  in mezzo vengono interpolati.
+* **Escludi** (E), o Maiusc + trascina sulla timeline per scegliere un tratto:
+  lì il quadro non viene inserito (per esempio mentre si vede il retro della
+  tela).
+* **Salva**: le correzioni vengono scritte nella traccia e usate da anteprima
+  e Reel. La traccia automatica resta intatta: le correzioni sono uno strato
+  sopra, che sopravvive anche a una nuova analisi del video.
+
+Scorciatoie: ←/→ fotogramma (Maiusc: 10 alla volta), Pag↑/Pag↓ chiave
+precedente/successiva, Spazio riproduci, Ctrl+frecce sposta l'angolo
+selezionato di 1 px (con Maiusc 10 px), K conferma la posizione, Canc toglie
+la chiave, Ctrl+Z / Ctrl+Y annulla e ripeti, rotella zoom, tasto destro
+trascina la vista, F adatta alla finestra.
 
 ## Uso da riga di comando
 
@@ -116,6 +159,13 @@ python -m greenframe analyze --video ripresa.mp4 --debug-video controllo.mp4
 
 ```bash
 python -m greenframe render --video ripresa.mp4 --image quadro1.jpg quadro2.jpg quadro3.jpg --out reel/
+```
+
+Editor del tracciamento (la stessa finestra del pulsante «Correggi il
+tracciamento…»; analizza il video se serve):
+
+```bash
+python -m greenframe correggi --video ripresa.mp4 --image quadro.jpg
 ```
 
 Anteprima veloce di un fotogramma (PNG con originale e risultato affiancati):
@@ -260,6 +310,11 @@ greenframe/           pacchetto Python
   blur_estimation.py  nitidezza e tempo di esposizione dai bordi
   render.py           rendering su GPU (chiave, quadro, motion blur, compositing)
   image_fit.py        fill/fit, caricamento immagini
+  track_edit.py       correzioni manuali: chiavi, interpolazione, esclusioni
+  editor_model.py     stato e azioni dell'editor del tracciamento (senza finestra)
+  editor.py           finestra dell'editor del tracciamento (tkinter)
+  frame_cache.py      fotogrammi in memoria per scorrere il video nell'editor
+  retrack.py          ritraccia da una chiave, aggancio degli angoli ai bordi
   panel_check.py      verifica del colore del pannello (comando 'verifica')
   panel_sheet.py      foglio di prova dei verdi e pannello da stampare (PDF)
   video_io.py         FFmpeg (piani YUV, HDR, encoder), metadati

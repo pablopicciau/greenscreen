@@ -163,12 +163,39 @@ def analyze(video_path: str, cfg: Config, track_path: str | None = None,
             "meno precisi. Controlla il colore con 'python -m greenframe verifica' "
             "(vedi docs/GUIDA_RIPRESE.md, \"Pannello stampato\").")
     if track_path:
+        kept = _keep_previous_edits(track, track_path)
+        if kept:
+            log(f"Correzioni manuali conservate dalla traccia precedente: {kept}.")
         track.save(track_path)
         log(f"Traccia salvata in {track_path}")
     if debug_video:
         write_debug_video(info, track, debug_video, cfg, show_progress, progress)
         log(f"Video di debug salvato in {debug_video}")
     return track
+
+
+def _keep_previous_edits(track: Track, track_path: str) -> str:
+    """Riporta nella nuova traccia le correzioni fatte a mano su quella vecchia.
+
+    Le correzioni sono angoli nelle coordinate del video: restano valide se
+    il video è lo stesso (stesse dimensioni e stesso numero di fotogrammi),
+    anche se l'analisi è cambiata (per esempio con misure del pannello nuove).
+    Ritorna una descrizione di ciò che è stato conservato ("" se niente).
+    """
+    path = Path(track_path)
+    if not path.exists() or not track.edits.is_empty():
+        return ""
+    try:
+        old = Track.load(path)
+    except Exception:  # noqa: BLE001 - traccia vecchia illeggibile: niente da conservare
+        return ""
+    if old.edits.is_empty() or (old.width, old.height, old.n_frames) != (track.width, track.height,
+                                                                         track.n_frames):
+        return ""
+    from .track_edit import describe
+
+    track.edits = old.edits
+    return describe(old.edits)
 
 
 def _keep_samples(frames, n_frames: int, store: list, count: int = 8, max_side: int = 640):
@@ -364,6 +391,9 @@ def preview(video_path: str, track: Track, image_path: str, frame_index: int, ou
 # Video di debug
 # ---------------------------------------------------------------------------
 
+# Quad corretto a mano nell'editor del tracciamento (magenta).
+_MANUAL_COLOR = (255, 80, 255)
+
 _STATUS_COLORS = {
     STATUS_OK: (60, 220, 60),          # verde: misurato
     STATUS_MODEL: (0, 200, 255),       # arancio: un lato ricostruito
@@ -372,15 +402,25 @@ _STATUS_COLORS = {
 }
 
 
-def draw_debug(frame: np.ndarray, track: Track, i: int) -> np.ndarray:
-    """Disegna sul fotogramma i quad (grezzo e finale), gli angoli e lo stato."""
+def draw_debug(frame: np.ndarray, track: Track, i: int, finals: np.ndarray | None = None) -> np.ndarray:
+    """Disegna sul fotogramma i quad (grezzo e finale), gli angoli e lo stato.
+
+    ``finals``: angoli finali già calcolati (``track.final_quads()``), per non
+    ricalcolare le correzioni a ogni fotogramma del video di controllo.
+    """
     out = frame.copy()
     status = track.status[i] if i < track.n_frames else STATUS_LOST
     color = _STATUS_COLORS.get(status, (255, 255, 255))
     scale = max(out.shape[:2]) / 1920.0
     th = max(1, int(round(2 * scale)))
     raw = track.raw[i] if i < track.n_frames else None
-    fin = track.smooth[i] if track.smooth is not None and i < track.n_frames else None
+    if finals is None:
+        finals = track.final_quads()        # con le correzioni dell'editor, se ci sono
+    fin = finals[i] if finals is not None and i < track.n_frames else None
+    if not track.edits.is_empty() and finals is not None and finals is not track.smooth \
+            and fin is not None and np.isfinite(fin).all() \
+            and not np.allclose(fin, track.smooth[i], equal_nan=True):
+        color = _MANUAL_COLOR               # quad deciso o spostato a mano
     if raw is not None and not np.isnan(raw).any():
         cv2.polylines(out, [np.round(raw * 4).astype(np.int32)], True, (0, 0, 255), th, cv2.LINE_AA, shift=2)
     if fin is not None and not np.isnan(fin).any():
@@ -411,10 +451,11 @@ def write_debug_video(info: VideoInfo, track: Track, out_path: str, cfg: Config,
                       show_progress: bool = True, progress: ProgressCallback | None = None) -> None:
     """Video con l'overlay del tracking (rosso = misura grezza, colore = finale)."""
     prog = Progress("controllo", info.n_frames, show_progress, progress)
+    finals = track.final_quads()            # una volta sola, correzioni comprese
     try:
         with FrameWriter(out_path, info, cfg.encode, None, input_format="bgr24") as writer:
             for i, frame in enumerate(iter_bgr(info, get_device(cfg.render.device))):
-                writer.write(draw_debug(frame, track, i))
+                writer.write(draw_debug(frame, track, i, finals))
                 prog(i)
     except BaseException:
         Path(out_path).unlink(missing_ok=True)

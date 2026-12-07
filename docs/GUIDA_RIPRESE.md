@@ -205,3 +205,10 @@ Consigli specifici:
 4. Il riepilogo dell'analisi riporta anche l'esposizione stimata (gradi di
    otturatore) e la nitidezza: se ti sembrano sbagliati puoi forzarli con
    `--shutter 180` e `--lens-blur 0.7`.
+5. Se in qualche fotogramma il quadro non combacia (tipicamente mentre giri
+   la tela, o quando una mano copre un lato), correggilo con l'editor:
+   pulsante **Correggi il tracciamento…** nella finestra, oppure
+   `python -m greenframe correggi --video ripresa.mp4`. Trascina gli angoli
+   dove serve, «Aggancia ai bordi» li rifinisce, «Ritraccia» fa ripartire il
+   tracker dalla posizione giusta; i tratti da non toccare (il retro della
+   tela) si escludono. Vedi il README, «Correggere il tracciamento».

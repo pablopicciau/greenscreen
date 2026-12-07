@@ -43,6 +43,11 @@ marcate **(v0.2)** descrivono cosa è cambiato e perché, con le misure.
   200 a 2.7 px), sfocatura di movimento assente, HDR non verificato. Il
   rendering usa ~2.7 GB di RAM (un errore di gestione della memoria della GPU
   arrivava a 12.5 GB).
+* **Correzione manuale (dicembre 2026).** Un editor con il mouse permette di
+  controllare e correggere il quadro fotogramma per fotogramma, sul modello
+  di Mocha, Nuke e Blender. Le correzioni sono chiavi sopra la traccia
+  automatica e si estendono ai fotogrammi vicini nel piano del pannello. Si
+  può ritracciare da una chiave o tracciare tutto a mano (sezione 3.19).
 * **Prima prova reale (dicembre 2026): il colore del pannello conta più di
   tutto il resto.** Un foglio A4 stampato in casa è uscito giallo-oliva per
   la telecamera (R 133, G 132, B 72) e non è mai stato riconosciuto. Ora un
@@ -689,6 +694,105 @@ controllo non tocca mai un pannello vero; toglie solo il bersaglio
 sbagliato. La versione della traccia passa a 4, quindi le tracce vecchie
 vengono rifatte.
 
+### 3.19 Correzione manuale del tracciamento (dicembre 2026)
+
+**Richiesta.** Partire dal tracciamento automatico e poter controllare e
+correggere il quadro con il mouse, fotogramma per fotogramma, fino al
+tracciamento completamente manuale.
+
+**Come lo fanno i programmi di riferimento** (dalla documentazione ufficiale):
+
+| Programma | Come si corregge | Cosa abbiamo preso |
+|---|---|---|
+| **Mocha Pro** (Boris FX), AdjustTrack | Prima si traccia, poi si spostano i punti di riferimento dove la traccia deriva. Ogni spostamento crea keyframe che si **sommano** alla traccia ("offset", visibili nei grafici); un punto agisce solo entro l'intervallo delle sue chiavi. Finestre di zoom, spostamento a passi di 0.1 px, pulsante "Auto" che stima la posizione | strato di correzioni sopra la traccia automatica, che resta intatta; lente d'ingrandimento; spostamento fine con le frecce; «Aggancia ai bordi» come l'"Auto" |
+| **Nuke** (Foundry), keyframe tracking | Si trascina l'ancora nei fotogrammi che servono e ogni correzione è un keyframe; il tracker ricalcola tra le due chiavi più vicine; più chiavi nelle zone difficili; finestra di zoom; qualità colorata dal verde al rosso | «Ritraccia» da una chiave fino alla successiva; timeline colorata come il "semaforo"; «Prossimo dubbio» |
+| **Blender**, plane track | Spostare un angolo crea una chiave ("Auto Keyframe"); il piano viene ricalcolato dalla chiave lungo il movimento fino alla chiave successiva, fondendo le due propagazioni per una transizione morbida | correzione nel **piano del pannello**, propagata lungo il movimento della traccia e interpolata tra chiavi vicine |
+| **CVAT** (annotazione video) | Modalità "track": si annotano alcuni keyframe, quelli in mezzo sono interpolati; "outside" quando l'oggetto non c'è; tracker automatici (anche SAM 2) per propagare | tracciamento completamente manuale con interpolazione tra chiavi; esclusione dei fotogrammi |
+| **After Effects**, corner pin | Keyframe sugli angoli; per correggere una traccia che deriva si tengono poche chiavi (una ogni ~10 fotogrammi) e le si sposta | una correzione si estende ai vicini: poche chiavi bastano |
+
+**Modello delle correzioni** (`track_edit.py`). Strati, dal basso: traccia
+automatica, fotogrammi ritracciati, chiavi dell'utente, fotogrammi esclusi.
+La traccia automatica non viene mai modificata e una nuova analisi del video
+conserva le correzioni (sono angoli nelle coordinate del video: valgono finché
+il video è lo stesso).
+
+* Nella chiave il quad è esattamente quello scelto.
+* La correzione di una chiave si misura **nel piano del pannello**: gli angoli
+  scelti espressi nelle coordinate del quad automatico (un quadrato unitario
+  in prospettiva). Così segue movimento e prospettiva: spostare il lato
+  sinistro del 5% resta "5%" anche quando il quadro raddoppia di dimensione
+  (verificato nei test). È il principio di Blender, con la traccia
+  automatica come modello del movimento.
+* Tra due chiavi distanti al massimo 2 × raggio la correzione è interpolata
+  linearmente (come Mocha e CVAT); altrimenti ogni correzione svanisce con
+  una curva a coseno entro il raggio (12 fotogrammi, 0.4 s, regolabile).
+  Diversamente da Mocha, che smette di correggere oltre l'ultima chiave,
+  qui una correzione isolata non crea un gradino. Le correzioni tipiche sono
+  locali (pochi fotogrammi di taglio nel reveal, una mano su un lato):
+  svanendo da sole non spostano i fotogrammi lontani, dove la traccia era
+  già giusta.
+* Dove la traccia manca, i fotogrammi tra due ancore (chiavi o fotogrammi
+  tracciati) vengono interpolati **solo se almeno una delle due è una
+  chiave**. I buchi della traccia senza chiavi restano buchi: lì il tracker
+  aveva deciso di non inserire (per esempio il retro della tela).
+* Le esclusioni vincono su tutto.
+* Una chiave su un quad quasi di taglio (area sotto 50 px²), o che sposta il
+  pannello di più del 60%, vale solo nel suo fotogramma: il piano lì non è
+  un riferimento affidabile.
+
+**Editor** (`editor.py`, `editor_model.py`, `frame_cache.py`, `retrack.py`):
+
+* fotogrammi letti una volta sola e tenuti in memoria in JPEG a 1280 px,
+  come la cache in RAM di Mocha e Nuke o i proxy di Blender. Così il cursore
+  e la riproduzione sono immediati e gli indici coincidono con quelli
+  dell'analisi. Memoria: 7 MB per 120 fotogrammi 540×960, circa 50-60 MB per
+  15 s in Full HD;
+* lente 4× mentre si trascina, quadro sovrapposto in trasparenza con le
+  stesse proporzioni del Reel, contorni tratteggiati dei fotogrammi vicini,
+  zoom con la rotella e spostamento della vista con il tasto destro;
+* timeline colorata con le chiavi, selezione di un tratto con Maiusc,
+  annulla/ripeti, scorciatoie da tastiera;
+* «Ritraccia»: il tracker dell'analisi riparte dalla chiave (solo
+  inseguimento, senza ricerca libera) fino alla chiave successiva o al
+  primo fotogramma perso. Il risultato è lisciato come nell'analisi, con la
+  chiave come primo campione sicuro;
+* «Aggancia ai bordi»: rilevamento con la posizione scelta come previsione;
+  accettato solo se resta entro il 12% della diagonale.
+
+**Misure** (video sintetici con verità di riferimento):
+
+* «Aggancia ai bordi»: un angolo spostato a mano di (6, −5) px torna a
+  0.01 px dalla misura automatica; con i quattro angoli spostati di 3-4 px,
+  errore finale sotto 1 px rispetto alla posizione vera;
+* «Ritraccia» partendo dalla posizione vera: in avanti, stessa precisione
+  dell'analisi completa in ogni fotogramma (entro 0.15 px). All'indietro, su
+  un tratto breve con un movimento brusco, l'errore medio resta entro
+  0.2 px da quello dell'analisi;
+* la finestra vera è stata provata sotto uno schermo virtuale (Xvfb, Tk 9):
+  trascinamento con la lente, creazione, esclusione, annulla, aggancio,
+  ritracciamento, salvataggio; dalla finestra principale le correzioni
+  arrivano all'anteprima e al Reel.
+
+**Limiti**:
+
+* «Ritraccia» e «Aggancia ai bordi» funzionano solo con un pannello verde
+  riconoscibile. Con un pannello non verde (il foglio giallo-oliva della
+  3.18) resta il tracciamento a mano con le chiavi;
+* nei buchi l'interpolazione tra chiavi è lineare negli angoli. Va bene per
+  tratti brevi; con un pannello che si muove servono chiavi ogni pochi
+  fotogrammi;
+* la lente lavora sull'anteprima (al massimo 1280 px): il trascinamento ha
+  una precisione di circa mezzo pixel del video. Per la precisione piena
+  c'è «Aggancia ai bordi»;
+* provata con Tk 9 su Linux; su Windows Python usa Tk 8.6, con gli stessi
+  widget di base. Va provata sul tuo PC.
+
+**Sviluppi valutati e non fatti**: un tracker basato sulla segmentazione
+(SAM 2, licenza Apache-2.0, come in CVAT) seguirebbe anche pannelli non
+verdi e propagherebbe le correzioni. È però pesante per una RTX 2060 da 6 GB
+e tutto da provare. CoTracker resta escluso per la licenza non commerciale
+(3.16).
+
 ## 4. Dipendenze e licenze
 
 | Componente | Licenza | Note per la distribuzione |
@@ -728,6 +832,7 @@ l'installazione tutto funziona offline.
 | Pannello lucido con riflessi | media | — | da evitare in ripresa (guida) |
 | Pannello stampato che per la telecamera non è verde (prima prova reale: giallo-oliva) | alta | foglio di prova con 12 verdi e comando `verifica`; l'analisi spiega il fallimento e non crea il video | **gestito** (3.18); resta da provare con un pannello adatto |
 | Oggetto verde dello sfondo agganciato quando il pannello non si riconosce | alta | rilevamento "forte" solo con forma da quadrilatero (angoli pieni) | **risolto** (3.18) |
+| Errori del tracciamento in punti difficili (quadro di taglio, lato coperto, pannello perso) | media | editor: chiavi trascinate col mouse, aggancio ai bordi, ritraccia da una chiave, esclusioni, tracciamento a mano | **gestito** (3.19); da provare sul tuo PC (Tk 8.6) |
 | Pannello curvo (cartoncino che si flette) | bassa | la chiave decide i bordi visibili (maschera allargata di 2 px) | da verificare su riprese reali |
 
 ## 6. Risultati misurati

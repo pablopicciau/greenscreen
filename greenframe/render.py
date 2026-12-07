@@ -300,6 +300,8 @@ class Renderer:
         self.torch = torch
         self.cfg = cfg
         self.track = track
+        # Angoli finali: traccia automatica più le correzioni fatte nell'editor.
+        self.quads = track.final_quads()
         self.device = device
         self.in_format = in_format
         self.out_format = YuvFormat("bt709", False, (0.0, 0.5))
@@ -332,7 +334,7 @@ class Renderer:
     # -- geometria temporale ---------------------------------------------------
     def _quad_at(self, i: int, tau: float) -> np.ndarray:
         """Angoli al tempo ``i + tau`` (tau in fotogrammi) con interpolazione quadratica."""
-        sm = self.track.smooth
+        sm = self.quads
         q = sm[i]
         prev = sm[i - 1] if i > 0 else None
         nxt = sm[i + 1] if i + 1 < len(sm) else None
@@ -377,7 +379,7 @@ class Renderer:
     def _render(self, frame, i: int, want_bgr: bool) -> RenderResult:
         torch, F = _torch()
         dev = self.device
-        sm = self.track.smooth
+        sm = self.quads
         quad = sm[i] if (sm is not None and i < len(sm)) else None
         H, W = frame.y.shape
         if quad is None or np.isnan(quad).any():

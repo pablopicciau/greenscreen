@@ -1,5 +1,6 @@
 """Test della finestra (parti senza interfaccia) e dei collegamenti con la pipeline."""
 
+import sys
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -56,6 +57,7 @@ def test_track_reuse_rules():
     assert not gui.track_matches(None, None, TRACK_VERSION)
 
 
+@pytest.mark.skipif(not sys.platform.startswith("win"), reason="percorsi di Windows")
 def test_short_path_and_time():
     long = r"C:\Users\Pablo\Documents\progetti\video\2026\Reel"
     assert gui.short_path(long) == str(Path("C:\\") / "…" / "2026" / "Reel")

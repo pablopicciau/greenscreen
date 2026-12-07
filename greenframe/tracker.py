@@ -33,6 +33,7 @@ from . import geometry as geo
 from .config import Config
 from .detector import Detection, detect_quad
 from .keyer import PanelColor, generic_green_mask
+from .track_edit import TrackEdits, resolve
 
 # 2: luminosità del pannello in luce lineare, larghezza dei bordi, giunzioni a
 # T, modello di colore, otturatore e nitidezza stimati.
@@ -84,16 +85,28 @@ class Track:
     shutter: float | None = None        # frazione del tempo tra fotogrammi con otturatore aperto
     lens_sigma: float | None = None     # sfocatura dell'immagine (gaussiana equivalente, px)
     panel_color: dict | None = None     # modello di colore del pannello (PanelColor.to_dict)
+    # Correzioni dell'utente (editor del tracciamento): uno strato sopra la
+    # traccia automatica, che resta intatta. Vedi track_edit.py.
+    edits: TrackEdits = field(default_factory=TrackEdits)
     version: int = TRACK_VERSION
 
     @property
     def n_frames(self) -> int:
         return len(self.status)
 
+    def final_quads(self) -> np.ndarray | None:
+        """Angoli usati dal rendering: traccia automatica più le correzioni dell'utente."""
+        if self.smooth is None:
+            return None
+        if self.edits.is_empty():
+            return self.smooth
+        return resolve(self.smooth, self.edits).quads
+
     @property
     def usable_frames(self) -> int:
-        """Fotogrammi in cui il quadro verrà inserito (angoli finali validi)."""
-        return 0 if self.smooth is None else int((~np.isnan(self.smooth[:, 0, 0])).sum())
+        """Fotogrammi in cui il quadro verrà inserito (angoli finali validi, correzioni comprese)."""
+        q = self.final_quads()
+        return 0 if q is None else int(np.isfinite(q).all(axis=(1, 2)).sum())
 
     # -- serializzazione --------------------------------------------------
     def save(self, path: str | Path) -> None:
@@ -123,6 +136,7 @@ class Track:
             "focal": self.focal, "focal_reliable": self.focal_reliable,
             "green_ratio": self.green_ratio, "reasons": self.reasons, "config": self.config,
             "shutter": self.shutter, "lens_sigma": self.lens_sigma, "panel_color": self.panel_color,
+            "edits": None if self.edits.is_empty() else self.edits.to_dict(),
         }
         Path(path).write_text(json.dumps(data))
 
@@ -155,6 +169,7 @@ class Track:
             config=data.get("config", {}),
             shutter=data.get("shutter"), lens_sigma=data.get("lens_sigma"),
             panel_color=data.get("panel_color"), version=int(data.get("version", 1)),
+            edits=TrackEdits.from_dict(data.get("edits")),
         )
 
     def summary(self) -> str:

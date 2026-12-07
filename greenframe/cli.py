@@ -14,6 +14,9 @@ progetto)::
     # Anteprima di un singolo fotogramma (PNG originale | risultato)
     python -m greenframe preview --video ripresa.mp4 --image quadro.jpg --frame 120 --out prova.png
 
+    # Editor del tracciamento: correggi il quadro fotogramma per fotogramma col mouse
+    python -m greenframe correggi --video ripresa.mp4 --image quadro.jpg
+
     # Pannello stampato: foglio di prova dei verdi, verifica, pannello
     python -m greenframe foglio --out foglio_prova.pdf
     python -m greenframe verifica foto_del_foglio.jpg
@@ -198,6 +201,12 @@ def main(argv: list[str] | None = None) -> int:
     p_pv.add_argument("--frame", type=int, default=0, help="indice del fotogramma (da 0)")
     p_pv.add_argument("--out", required=True, help="file .png")
 
+    p_ed = sub.add_parser("correggi", aliases=["edit"],
+                          help="editor del tracciamento: controlla e correggi il quadro "
+                               "fotogramma per fotogramma, con il mouse")
+    _add_common(p_ed)
+    p_ed.add_argument("--image", help="quadro da sovrapporre come guida (facoltativo)")
+
     p_ck = sub.add_parser("verifica", aliases=["check"],
                           help="controlla se il pannello (o il foglio di prova) è abbastanza verde "
                                "per la telecamera")
@@ -234,6 +243,12 @@ def main(argv: list[str] | None = None) -> int:
     show = not args.quiet
 
     try:
+        if args.cmd in ("correggi", "edit"):
+            from .editor import open_editor
+
+            open_editor(args.video, args.track, args.image, cfg.render.panel_aspect, args.device)
+            return 0
+
         if args.cmd in ("analyze", "analizza"):
             track = pipeline.analyze(args.video, cfg, track_path, args.debug_video, show_progress=show)
             return 0 if track.usable_frames else 1
