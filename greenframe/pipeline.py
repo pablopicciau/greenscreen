@@ -37,23 +37,40 @@ from .tracker import (STATUS_LOST, STATUS_MODEL, STATUS_OK, STATUS_PREDICTED, Tr
 from .video_io import FrameConverter, FrameReader, FrameWriter, VideoInfo, YuvFrame, iter_bgr, probe
 
 Logger = Callable[[str], None]
+# Avanzamento per le interfacce: (fase, fotogrammi fatti, totale). Può sollevare
+# un'eccezione (es. ``Cancelled``) per interrompere il lavoro.
+ProgressCallback = Callable[[str, int, int], None]
+
+
+class Cancelled(Exception):
+    """Lavoro interrotto dall'utente."""
 
 
 class Progress:
-    """Barra di avanzamento minimale su stderr (nessuna dipendenza esterna)."""
+    """Barra di avanzamento minimale su stderr (nessuna dipendenza esterna).
 
-    def __init__(self, label: str, total: int, enabled: bool = True):
+    ``callback`` (facoltativo) riceve lo stesso avanzamento, ad esempio per la
+    barra dell'interfaccia grafica.
+    """
+
+    def __init__(self, label: str, total: int, enabled: bool = True,
+                 callback: ProgressCallback | None = None):
         self.label, self.total, self.enabled = label, max(total, 1), enabled
+        self.callback = callback
         self.t0 = time.time()
         self.last = -1.0
 
     def __call__(self, i: int) -> None:
-        if not self.enabled:
+        if not self.enabled and self.callback is None:
             return
         now = time.time()
         if now - self.last < 0.25 and i + 1 < self.total:
             return
         self.last = now
+        if self.callback is not None:
+            self.callback(self.label, i + 1, self.total)
+        if not self.enabled:
+            return
         fps = (i + 1) / max(now - self.t0, 1e-6)
         pct = min(100.0, 100.0 * (i + 1) / self.total)
         sys.stderr.write(f"\r[{self.label}] {pct:5.1f}%  {i + 1}/{self.total}  {fps:5.1f} fot/s")
@@ -85,14 +102,14 @@ def check_video(info: VideoInfo, log: Logger) -> None:
 
 def analyze(video_path: str, cfg: Config, track_path: str | None = None,
             debug_video: str | None = None, log: Logger = _log_default,
-            show_progress: bool = True) -> Track:
+            show_progress: bool = True, progress: ProgressCallback | None = None) -> Track:
     """Fase 1+2: tracking del quadro e smoothing. Ritorna (e salva) la traccia."""
     info = probe(video_path)
     log(f"Video: {info.width}x{info.height}, {info.fps:.3f} fps, ~{info.n_frames} fotogrammi, "
         f"audio: {'sì' if info.has_audio else 'no'}")
     check_video(info, log)
 
-    prog = Progress("analisi", info.n_frames, show_progress)
+    prog = Progress("analisi", info.n_frames, show_progress, progress)
     device = get_device(cfg.render.device)
     with FrameReader(info) as reader:
         conv = FrameConverter(reader.fmt, device, detail=cfg.detect.chroma_detail)
@@ -149,7 +166,7 @@ def analyze(video_path: str, cfg: Config, track_path: str | None = None,
         track.save(track_path)
         log(f"Traccia salvata in {track_path}")
     if debug_video:
-        write_debug_video(info, track, debug_video, cfg, show_progress)
+        write_debug_video(info, track, debug_video, cfg, show_progress, progress)
         log(f"Video di debug salvato in {debug_video}")
     return track
 
@@ -225,24 +242,40 @@ def prefetch(iterable, depth: int = 3):
     q: queue.Queue = queue.Queue(maxsize=max(1, depth))
     done = object()
     err: list[BaseException] = []
+    stop = threading.Event()      # il consumatore ha smesso (errore o annullamento)
+
+    def put(item) -> bool:
+        while not stop.is_set():
+            try:
+                q.put(item, timeout=0.1)
+                return True
+            except queue.Full:
+                continue
+        return False
 
     def worker():
         try:
             for item in iterable:
-                q.put(item)
+                if not put(item):
+                    break
         except BaseException as exc:  # noqa: BLE001 - riportata al chiamante
             err.append(exc)
         finally:
-            q.put(done)
+            put(done)
 
     th = threading.Thread(target=worker, daemon=True)
     th.start()
-    while True:
-        item = q.get()
-        if item is done:
-            break
-        yield item
-    th.join()
+    try:
+        while True:
+            item = q.get()
+            if item is done:
+                break
+            yield item
+    finally:
+        # Se il consumatore si interrompe a metà, il thread non deve restare
+        # bloccato con i fotogrammi in memoria.
+        stop.set()
+        th.join(timeout=5.0)
     if err:
         raise err[0]
 
@@ -271,22 +304,42 @@ def render_frames(video_path: str, track: Track, image_path: str, cfg: Config,
 
 
 def render(video_path: str, track: Track, image_path: str, out_path: str, cfg: Config,
-           log: Logger = _log_default, show_progress: bool = True) -> None:
-    """Fase 3: genera il video finale con l'immagine inserita."""
+           log: Logger = _log_default, show_progress: bool = True,
+           progress: ProgressCallback | None = None) -> None:
+    """Fase 3: genera il video finale con l'immagine inserita.
+
+    Se il lavoro viene interrotto (errore o ``Cancelled`` dal callback) il file
+    incompleto viene cancellato.
+    """
     info = probe(video_path)
-    prog = Progress("rendering", info.n_frames, show_progress)
-    with FrameWriter(out_path, info, cfg.encode, video_path, input_format="yuv420p") as writer:
-        frames = prefetch(render_frames(video_path, track, image_path, cfg, log, want_bgr=False), 4)
-        for i, _, res in frames:
-            writer.write_yuv(YuvFrame(res.y, res.u, res.v))
-            prog(i)
+    prog = Progress("rendering", info.n_frames, show_progress, progress)
+    try:
+        with FrameWriter(out_path, info, cfg.encode, video_path, input_format="yuv420p") as writer:
+            frames = prefetch(render_frames(video_path, track, image_path, cfg, log, want_bgr=False), 4)
+            for i, _, res in frames:
+                writer.write_yuv(YuvFrame(res.y, res.u, res.v))
+                prog(i)
+    except BaseException:
+        Path(out_path).unlink(missing_ok=True)
+        raise
     prog.done()
     log(f"Video salvato in {out_path}")
 
 
-def preview(video_path: str, track: Track, image_path: str, frame_index: int, out_png: str,
-            cfg: Config) -> None:
-    """Salva un PNG di un singolo fotogramma: originale | risultato."""
+def grab_frame(video_path: str, frame_index: int, device_name: str = "auto") -> np.ndarray:
+    """Un fotogramma del video originale (BGR uint8), con rotazione e colore corretti."""
+    info = probe(video_path)
+    with FrameReader(info) as reader:
+        conv = FrameConverter(reader.fmt, get_device(device_name))
+        for i, frame in enumerate(reader):
+            if i == frame_index:
+                return conv.bgr_u8(frame)
+    raise IndexError(f"Il video ha meno di {frame_index + 1} fotogrammi")
+
+
+def preview_images(video_path: str, track: Track, image_path: str, frame_index: int,
+                   cfg: Config) -> tuple[np.ndarray, np.ndarray]:
+    """Un fotogramma originale e lo stesso con il quadro inserito (BGR uint8)."""
     info = probe(video_path)
     device = get_device(cfg.render.device)
     with FrameReader(info) as reader:
@@ -294,13 +347,17 @@ def preview(video_path: str, track: Track, image_path: str, frame_index: int, ou
         rend = Renderer(load_image(image_path), track, cfg, device, reader.fmt)
         for i, frame in enumerate(reader):
             if i == frame_index:
-                src = conv.bgr_u8(frame)
-                out = rend.render(frame, i, want_bgr=True).bgr
-                Path(out_png).parent.mkdir(parents=True, exist_ok=True)
-                ok, buf = cv2.imencode(".png", np.hstack([src, out]))
-                buf.tofile(out_png)  # tofile: funziona anche con percorsi non ASCII su Windows
-                return
+                return conv.bgr_u8(frame), rend.render(frame, i, want_bgr=True).bgr
     raise IndexError(f"Il video ha meno di {frame_index + 1} fotogrammi")
+
+
+def preview(video_path: str, track: Track, image_path: str, frame_index: int, out_png: str,
+            cfg: Config) -> None:
+    """Salva un PNG di un singolo fotogramma: originale | risultato."""
+    src, out = preview_images(video_path, track, image_path, frame_index, cfg)
+    Path(out_png).parent.mkdir(parents=True, exist_ok=True)
+    ok, buf = cv2.imencode(".png", np.hstack([src, out]))
+    buf.tofile(out_png)  # tofile: funziona anche con percorsi non ASCII su Windows
 
 
 # ---------------------------------------------------------------------------
@@ -351,11 +408,15 @@ def draw_debug(frame: np.ndarray, track: Track, i: int) -> np.ndarray:
 
 
 def write_debug_video(info: VideoInfo, track: Track, out_path: str, cfg: Config,
-                      show_progress: bool = True) -> None:
+                      show_progress: bool = True, progress: ProgressCallback | None = None) -> None:
     """Video con l'overlay del tracking (rosso = misura grezza, colore = finale)."""
-    prog = Progress("debug", info.n_frames, show_progress)
-    with FrameWriter(out_path, info, cfg.encode, None, input_format="bgr24") as writer:
-        for i, frame in enumerate(iter_bgr(info, get_device(cfg.render.device))):
-            writer.write(draw_debug(frame, track, i))
-            prog(i)
+    prog = Progress("controllo", info.n_frames, show_progress, progress)
+    try:
+        with FrameWriter(out_path, info, cfg.encode, None, input_format="bgr24") as writer:
+            for i, frame in enumerate(iter_bgr(info, get_device(cfg.render.device))):
+                writer.write(draw_debug(frame, track, i))
+                prog(i)
+    except BaseException:
+        Path(out_path).unlink(missing_ok=True)
+        raise
     prog.done()

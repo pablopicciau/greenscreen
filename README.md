@@ -77,7 +77,30 @@ Documentazione:
    python -m pytest
    ```
 
-## Uso
+7. Per avere l'icona sul desktop: clic destro su `Green Frame.bat` →
+   *Mostra altre opzioni* → *Invia a* → *Desktop (crea collegamento)*.
+
+## Uso con la finestra (consigliato)
+
+Doppio clic sull'icona **Green Frame Replacer** sul desktop, oppure sul file
+**`Green Frame.bat`** nella cartella del progetto. Si apre la finestra del
+programma (il motore di calcolo si carica in pochi secondi):
+
+1. **Scegli il video…**: la ripresa con il pannello verde.
+2. **Aggiungi…**: uno o più quadri (JPG, PNG, TIFF…). Viene creato un Reel
+   per ogni quadro.
+3. Imposta, se vuoi, le **misure del pannello** in cm (rendono più precisi i
+   video in cui giri il quadro), come adattare un quadro di proporzioni
+   diverse, quanta luce della scena trasferire sul quadro.
+4. **Anteprima**: sposta il cursore "Fotogramma" per vedere qualunque istante,
+   l'originale a sinistra e il risultato a destra. La prima volta il video
+   viene analizzato (circa mezzo minuto per un Reel da 15 s); l'analisi viene
+   salvata accanto al video e riusata.
+5. **Crea i Reel**: i video finali vanno nella cartella «Reel» accanto al
+   video (oppure dove scegli con **Cambia…**). Una barra mostra l'avanzamento,
+   **Annulla** interrompe; alla fine **Guarda il Reel** e **Apri la cartella**.
+
+## Uso da riga di comando
 
 Tutto in un comando (analisi + video finale):
 
@@ -241,7 +264,10 @@ greenframe/           pacchetto Python
   panel_sheet.py      foglio di prova dei verdi e pannello da stampare (PDF)
   video_io.py         FFmpeg (piani YUV, HDR, encoder), metadati
   pipeline.py         analisi, rendering, anteprima, debug
-  cli.py              riga di comando
+  gui.py              finestra del programma (tkinter)
+  cli.py              riga di comando (senza argomenti apre la finestra)
+  assets/             icona del programma
+Green Frame.bat       avvio della finestra con un doppio clic
 tools/
   make_synthetic_video.py   video di prova con verità di riferimento
   make_reveal_video.py      scena "reveal": di spalle, ti giri e mostri un quadro grande
