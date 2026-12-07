@@ -14,15 +14,17 @@ trasferite sul quadro. Pensato per Reel Instagram da 15 secondi.
 
 ## Scarica e installa (Windows, il modo più semplice)
 
-Pagina di download: **<https://github.com/pablopicciau/greenscreen/releases/latest>**
+Download diretto dell'ultima versione (il file parte subito, non serve un
+account): **[GreenFrameReplacer.zip](https://github.com/pablopicciau/greenscreen/archive/refs/heads/claude/happy-mccarthy-3q45bv.zip)**
 
-1. Nella pagina, in fondo alla sezione **Assets**, scarica
-   **GreenFrameReplacer-Windows.zip**.
-2. Tasto destro sul file scaricato → **Proprietà** → spunta **Annulla blocco**
-   (in basso) → **OK**. Così Windows non bloccherà i file del programma.
-3. Tasto destro sul file → **Estrai tutto…** → come destinazione scrivi
-   `C:\` → **Estrai**. Nasce la cartella `C:\GreenFrameReplacer`: è la
-   cartella del programma.
+1. Tasto destro sul file scaricato (nella cartella Download) → **Proprietà**
+   → in basso spunta **Annulla blocco** → **OK**. Così Windows non bloccherà
+   i file del programma.
+2. Tasto destro sul file → **Estrai tutto…** → come destinazione scrivi
+   `C:\` → **Estrai**.
+3. In `C:\` trovi la cartella `greenscreen-claude-happy-mccarthy-3q45bv`:
+   rinominala in `GreenFrameReplacer` (tasto destro → Rinomina). La cartella
+   del programma è quindi `C:\GreenFrameReplacer`.
 4. Apri `C:\GreenFrameReplacer` e fai doppio clic su
    **Installa Green Frame.bat**. Se compare «Windows ha protetto il PC»:
    **Ulteriori informazioni** → **Esegui comunque**.
