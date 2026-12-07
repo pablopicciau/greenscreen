@@ -526,6 +526,12 @@ class App(tk.Tk):
             Path(folder).mkdir(parents=True, exist_ok=True)
             analysed_now = self.track is None or self.track_aspect != settings.aspect()
             track = self._ensure_track(settings, cfg)
+            if not track.usable_frames:
+                # Come la riga di comando: niente Reel identici al video originale.
+                raise RuntimeError("Il pannello verde non è stato trovato in nessun fotogramma: "
+                                   "Reel non creati. Il motivo è nei messaggi della finestra; "
+                                   "per controllare il colore del pannello vedi la guida alle "
+                                   "riprese, «Pannello stampato».")
             if settings.control_video:
                 out = Path(folder) / f"{Path(self.video).stem} - controllo.mp4"
                 self.q.put(("log", "— Video di controllo —"))
@@ -606,11 +612,14 @@ class App(tk.Tk):
             self.track, self.track_aspect = track, aspect
             if note:
                 self._log(note)
-            if track.n_frames and track.status.count(STATUS_LOST) == track.n_frames:
+            if track.n_frames and (track.status.count(STATUS_LOST) == track.n_frames
+                                   or not track.usable_frames):
                 messagebox.showwarning("Green Frame Replacer",
                                        "Il pannello verde non è stato trovato in nessun fotogramma.\n"
-                                       "Controlla che sia ben illuminato e di un verde saturo "
-                                       "(vedi la guida alle riprese).")
+                                       "I messaggi della finestra spiegano il motivo (per esempio un "
+                                       "pannello che per la telecamera è giallo/oliva).\n"
+                                       "Per scegliere il verde giusto: foglio di prova e comando "
+                                       "«verifica» (guida alle riprese, «Pannello stampato»).")
         elif kind == "preview_raw":
             self.showing_result = False
             self._show_images([msg[1]], "originale")

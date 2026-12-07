@@ -7,7 +7,10 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from greenframe import gui
+# La finestra usa tkinter: incluso in Python per Windows, può mancare su un server.
+pytest.importorskip("tkinter")
+
+from greenframe import gui  # noqa: E402
 from greenframe.pipeline import Cancelled, Progress, prefetch
 from greenframe.tracker import TRACK_VERSION
 
