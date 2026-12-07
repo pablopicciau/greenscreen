@@ -14,7 +14,9 @@ torch>=2.4
 #   winget install Gyan.FFmpeg
 # in alternativa questo pacchetto scarica un ffmpeg già compilato:
 imageio-ffmpeg>=0.5
+# Scritte del foglio di prova dei verdi (comando 'foglio'); senza Pillow le
+# scritte usano i caratteri di OpenCV, senza accenti.
+pillow>=10
 
 # Solo per lo sviluppo / i test:
 pytest>=7
-pillow>=10

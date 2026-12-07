@@ -43,6 +43,14 @@ marcate **(v0.2)** descrivono cosa è cambiato e perché, con le misure.
   200 a 2.7 px), sfocatura di movimento assente, HDR non verificato. Il
   rendering usa ~2.7 GB di RAM (un errore di gestione della memoria della GPU
   arrivava a 12.5 GB).
+* **Prima prova reale (dicembre 2026): il colore del pannello conta più di
+  tutto il resto.** Un foglio A4 stampato in casa è uscito giallo-oliva per
+  la telecamera (R 133, G 132, B 72) e non è mai stato riconosciuto. Ora un
+  foglio di prova con 12 verdi e il comando `verifica` dicono quale verde
+  stampare (o se la stampante ha poco ciano, o se la luce è troppo calda);
+  l'analisi spiega il fallimento invece di produrre un video rotto, e un
+  oggetto verde dello sfondo non può più essere scambiato per il pannello
+  (sezione 3.18).
 
 ## 2. Architettura
 
@@ -576,6 +584,98 @@ tracking all'indietro; sulla RTX 2060 il rendering usa la GPU (sezione 6).
   lunghe (0.25 → 0.32); se il motion blur sul quadro sembra eccessivo:
   `--shutter 90`.
 
+### 3.18 Prima prova reale: foglio A4 stampato (dicembre 2026)
+
+**Cosa è successo.** La prima ripresa reale dell'utente (pannello: un foglio
+A4 stampato in casa, video arrivato via WhatsApp a 478×850, 200 fotogrammi)
+è fallita: nella sua prova la sostituzione partiva solo verso il
+fotogramma 130 e i fotogrammi erano rotti (chiave slavata, macchie nere,
+bordo oliva). Misurato nel video, il foglio è **giallo-oliva**: R 133,
+G 132, B 72, cioè `d = G − max(R,B) = −1`. Per il programma non è verde:
+con la versione attuale il pannello non viene trovato in nessun fotogramma
+(0/200). Le prove sintetiche con lo stesso colore lo confermano: il colore
+dell'utente non viene mai trovato; un verde al limite (`d = 22`) viene
+trovato ma con un errore dieci volte più grande; un verde buono (`d = 85`)
+dà un risultato perfetto. La causa più probabile è la stampa (poco ciano:
+un verde stampato senza abbastanza ciano diventa giallo), aggravata da una
+luce calda.
+
+**Perché non abbassare le soglie.** Per cromaticità il foglio giallo-oliva è
+comunque ben separato da pelle, parete e maglione (9-20 deviazioni
+standard): una modalità "pannello di qualsiasi colore" è fattibile, ma
+richiede di generalizzare rilevamento, modello di colore, alpha del
+rendering, screen plate e despill, tutti costruiti sulla differenza di
+verde. Con un pannello giallo-oliva la separazione dalle dita (pelle
+rosata, tinta vicina) resterebbe comunque peggiore. Non è affidabile: resta
+un'opzione per il futuro. La soluzione concreta è **misurare il colore
+prima di girare**.
+
+**Foglio di prova e comando `verifica`** (`panel_sheet.py`, `panel_check.py`):
+
+* 12 campioni: 6 tinte (120°-170° in sRGB, dal verde pieno al verde-azzurro,
+  perché le stampanti tendono al giallo) per 2 luminosità; 4 marcatori
+  ArUco 4×4 agli angoli; la carta tra i campioni fa da riferimento del
+  bianco. PDF scritto direttamente, immagine a 300 dpi compressa senza
+  perdita (FlateDecode): nessun artefatto JPEG sui colori;
+* `verifica` trova i marcatori (ne bastano 2 su 4), raddrizza il foglio con
+  l'omografia e misura le mediane nel 60% centrale di ogni campione; su un
+  video usa fino a 8 fotogrammi e ne combina le misure;
+* giudizio con le due misure del programma, nei valori del video:
+
+  | giudizio | `d = G − max(R,B)` | purezza `d/G` |
+  |---|---|---|
+  | ottimo | ≥ 60 | ≥ 0.40 |
+  | buono | ≥ 40 | ≥ 0.30 |
+  | al limite | ≥ 20 | ≥ 0.20 |
+  | non adatto | sotto | sotto |
+
+  (il rilevamento parte da `d ≥ 14` e purezza ≥ 0.16, ma lì la chiave è
+  pessima). Classifica: `d × min(purezza / 0.35, 1)`;
+* diagnosi: **luce calda o fredda** dal bianco della carta (R/B > 1.25 o
+  < 0.8); **stampa che tende al giallo** se, dopo aver tolto il colore della
+  luce (divisione per la carta), la tinta dei campioni è in media più di
+  25° più gialla di quella del file: poco ciano; sovraesposizione,
+  colore non uniforme (riflessi);
+* senza foglio di prova (cartoncino, stoffa, tela dipinta, foglio già
+  stampato) cerca le zone grandi, uniformi e compatte con tinta tra 45° e
+  200° (apposta anche gialle e azzurre, per spiegare perché non vanno) e
+  le giudica. Sul video dell'utente trova il foglio e risponde "per la
+  telecamera non è verde: il rosso è alto quanto il verde, appare
+  giallo/oliva".
+
+Provato su riprese simulate del foglio (prospettiva, luce, stampa con
+poco ciano, foglio in parte fuori campo): misure entro 4 livelli dal
+valore atteso, diagnosi di luce e ciano corrette.
+
+**L'analisi spiega il fallimento.** Durante il tracking vengono tenuti 8
+fotogrammi rimpiccioliti; se il pannello non si trova mai, l'analisi
+giudica la zona colorata più grande e lo dice ("appare giallo/oliva");
+`run` e `render` non creano un video finale identico all'originale (codice
+di uscita 1). Se il pannello è trovato ma con purezza sotto 0.30, avviso
+di verde debole.
+
+**Un difetto trovato strada facendo: bersaglio sbagliato.** Riproducendo
+la prova con un video sintetico dal pannello giallo-oliva, il programma ha
+agganciato una piccola macchia verde dello sfondo (un'ellisse, 0.8% del
+fotogramma) e ci ha inserito il quadro per tutti i 30 fotogrammi: 3
+rilevamenti "forti" su 30, esattamente il minimo per non scartare il
+tratto. Con un pannello riconoscibile non succede (il pannello vince), ma
+con un pannello sbagliato il risultato sarebbe stato un quadro appiccicato
+a una pianta. Correzione: un rilevamento è "forte" solo se ha la **forma di
+un quadrilatero**. Per ogni angolo si misura il verde nel parallelogramma
+che copre il 15% dei due lati adiacenti; un angolo è vuoto sotto il 30%.
+Le dita possono coprirne due; gli angoli fuori dall'inquadratura (quadri
+grandi) non contano. L'ellisse ha i quattro angoli vuoti (0-0.18): nessun
+rilevamento forte, tratto scartato, nessun inserimento.
+
+Verifica sul benchmark (10 scene a 540×960 da 4 s: le 4 classiche e le 6 di
+reveal, compresi i quadri grandi fuori inquadratura e i lati verdi), con e
+senza il controllo degli angoli: tracce **identiche** (differenza massima
+0.000 px, stessi rilevamenti forti, stessi fotogrammi di aggancio). Il
+controllo non tocca mai un pannello vero; toglie solo il bersaglio
+sbagliato. La versione della traccia passa a 4, quindi le tracce vecchie
+vengono rifatte.
+
 ## 4. Dipendenze e licenze
 
 | Componente | Licenza | Note per la distribuzione |
@@ -586,7 +686,7 @@ tracking all'indietro; sulla RTX 2060 il rendering usa la GPU (sezione 6).
 | **PyTorch** | BSD-3-Clause | i wheel CUDA includono le librerie NVIDIA (ridistribuibili secondo la licenza CUDA) |
 | FFmpeg | LGPL-2.1+ / **GPL** se compilato con libx264 | le build Windows comuni (gyan.dev) sono GPL: uso personale libero; per *ridistribuire* l'eseguibile servono gli obblighi GPL |
 | imageio-ffmpeg | BSD-2-Clause | scarica un binario FFmpeg GPL |
-| Pillow (solo test) | MIT-CMU | |
+| Pillow (scritte del foglio di prova, facoltativa) | MIT-CMU | i marcatori ArUco sono già in OpenCV |
 | Da evitare | | CoTracker (CC-BY-NC), **WOFTSAM** (codice CC BY-NC-SA), Ultralytics YOLO (AGPL-3.0), Robust Video Matting (GPL-3.0) |
 | Non integrabili (uso solo esterno) | | **CorridorKey**: uso commerciale dei risultati permesso, ma vietato ridistribuirlo o integrarlo nel software (vedi 3.16) |
 
@@ -613,6 +713,8 @@ l'installazione tutto funziona offline.
 | Video verticali (rotazione nei metadati) | media | rotazione e posizione della crominanza | **testato (v0.2)** |
 | Frame rate variabile dei telefoni | media | frame rate costante in lettura | gestito |
 | Pannello lucido con riflessi | media | — | da evitare in ripresa (guida) |
+| Pannello stampato che per la telecamera non è verde (prima prova reale: giallo-oliva) | alta | foglio di prova con 12 verdi e comando `verifica`; l'analisi spiega il fallimento e non crea il video | **gestito** (3.18); resta da provare con un pannello adatto |
+| Oggetto verde dello sfondo agganciato quando il pannello non si riconosce | alta | rilevamento "forte" solo con forma da quadrilatero (angoli pieni) | **risolto** (3.18) |
 | Pannello curvo (cartoncino che si flette) | bassa | la chiave decide i bordi visibili (maschera allargata di 2 px) | da verificare su riprese reali |
 
 ## 6. Risultati misurati

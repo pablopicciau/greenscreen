@@ -105,6 +105,11 @@ class TrackParams:
     # lunghezza. Solo i rilevamenti forti insegnano il colore del pannello.
     strong_confidence: float = 0.6
     strong_sides: int = 3
+    # ... e una forma da quadrilatero: un angolo è "vuoto" se nella sua zona
+    # (15% dei due lati) c'è meno di questa frazione di verde. Le dita possono
+    # coprire fino a ``max_empty_corners`` angoli.
+    empty_corner_fill: float = 0.3
+    max_empty_corners: int = 2
     # Un tratto di traccia con meno rilevamenti forti di così non era il
     # pannello (es. una zona verdastra dello sfondo agganciata mentre il
     # quadro è di spalle): viene scartato, nessun inserimento.

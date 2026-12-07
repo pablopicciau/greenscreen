@@ -11,6 +11,11 @@ Esempi (PowerShell o prompt dei comandi, dalla cartella del progetto)::
 
     # Anteprima di un singolo fotogramma (PNG originale | risultato)
     python -m greenframe preview --video ripresa.mp4 --image quadro.jpg --frame 120 --out prova.png
+
+    # Pannello stampato: foglio di prova dei verdi, verifica, pannello
+    python -m greenframe foglio --out foglio_prova.pdf
+    python -m greenframe verifica foto_del_foglio.jpg
+    python -m greenframe foglio --campione 7 --aspect 40x50 --out pannello.pdf
 """
 
 from __future__ import annotations
@@ -92,6 +97,57 @@ def build_config(args: argparse.Namespace) -> Config:
     return cfg
 
 
+def _cmd_check(args: argparse.Namespace) -> int:
+    """Comando 'verifica': com'è il verde del pannello per la telecamera."""
+    import cv2
+
+    from . import panel_check
+
+    res, img = panel_check.check_file(args.file, device=args.device)
+    print(panel_check.format_report(res, img.shape))
+    if args.out:
+        ok, buf = cv2.imencode(".png", panel_check.annotate(img, res))
+        Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+        buf.tofile(args.out)          # tofile: funziona anche con percorsi non ASCII su Windows
+        print(f"\nImmagine con le zone misurate salvata in {args.out}")
+    best = res.best
+    return 0 if best is not None and best.grade >= 1 else 2
+
+
+def _cmd_sheet(args: argparse.Namespace) -> int:
+    """Comando 'foglio': foglio di prova dei verdi o pannello verde da stampare."""
+    from . import panel_sheet
+
+    if args.campione is None and args.rgb is None:
+        if args.aspect:
+            raise ValueError("--aspect vale per il pannello: indica anche --campione o --rgb")
+        out = args.out or "foglio_prova_verdi.pdf"
+        panel_sheet.save_page(panel_sheet.render_test_sheet(), out)
+        print(f"Foglio di prova salvato in {out}")
+        print("Stampalo a colori (qualità alta, senza risparmio d'inchiostro, carta opaca), "
+              "riprendilo con il telefono con la luce dei tuoi video e poi:")
+        print("  python -m greenframe verifica <foto o video del foglio>")
+        return 0
+    if args.rgb is not None:
+        try:
+            rgb = tuple(int(v) for v in args.rgb.replace(" ", "").split(","))
+        except ValueError:
+            rgb = ()
+        if len(rgb) != 3 or not all(0 <= v <= 255 for v in rgb):
+            raise ValueError(f"Colore non valido: {args.rgb} (usa R,G,B tra 0 e 255, es. 0,166,83)")
+    else:
+        rgb = panel_sheet.swatch_colors()[args.campione - 1]
+    aspect = parse_aspect(args.aspect) if args.aspect else None
+    out = args.out or "pannello_verde.pdf"
+    panel_sheet.save_page(panel_sheet.render_panel(rgb, aspect), out)
+    print(f"Pannello verde RGB {rgb[0]},{rgb[1]},{rgb[2]} salvato in {out}")
+    if aspect is None:
+        print("Stampa senza bordi se la stampante lo permette; altrimenti rifila il bordo bianco.")
+    else:
+        print("Ritaglia lungo i segni di taglio agli angoli.")
+    return 0
+
+
 def _outputs_for(images: list[str], out: str) -> list[str]:
     """Un file di uscita per ogni immagine (cartella se le immagini sono più di una)."""
     out_p = Path(out)
@@ -132,7 +188,34 @@ def main(argv: list[str] | None = None) -> int:
     p_pv.add_argument("--frame", type=int, default=0, help="indice del fotogramma (da 0)")
     p_pv.add_argument("--out", required=True, help="file .png")
 
+    p_ck = sub.add_parser("verifica", aliases=["check"],
+                          help="controlla se il pannello (o il foglio di prova) è abbastanza verde "
+                               "per la telecamera")
+    p_ck.add_argument("file", help="foto o video del pannello o del foglio di prova")
+    p_ck.add_argument("--out", help="salva un'immagine PNG con le zone misurate e numerate")
+    p_ck.add_argument("--device", choices=["auto", "cuda", "cpu"], default="auto",
+                      help="calcolo su GPU NVIDIA (cuda), CPU o automatico (default)")
+
+    p_sh = sub.add_parser("foglio", aliases=["sheet"],
+                          help="crea il foglio di prova A4 dei verdi, o il pannello verde da stampare")
+    p_sh.add_argument("--campione", type=int, choices=range(1, 13), metavar="N",
+                      help="numero del campione (1-12) scelto con 'verifica': crea il pannello verde")
+    p_sh.add_argument("--rgb", help="colore del pannello R,G,B (es. 0,166,83) invece del campione")
+    p_sh.add_argument("--aspect", help="proporzioni del quadro (es. 40x50): rettangolo verde più "
+                                       "grande possibile con i segni di taglio")
+    p_sh.add_argument("--out", help="file .pdf (consigliato) o .png "
+                                    "(default: foglio_prova_verdi.pdf o pannello_verde.pdf)")
+
     args = ap.parse_args(argv)
+    try:
+        if args.cmd in ("verifica", "check"):
+            return _cmd_check(args)
+        if args.cmd in ("foglio", "sheet"):
+            return _cmd_sheet(args)
+    except (FileNotFoundError, RuntimeError, ValueError, IndexError) as exc:
+        print(f"ERRORE: {exc}", file=sys.stderr)
+        return 1
+
     # Import qui per mostrare l'help anche se mancano dipendenze opzionali.
     from . import pipeline
 
@@ -142,8 +225,8 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         if args.cmd in ("analyze", "analizza"):
-            pipeline.analyze(args.video, cfg, track_path, args.debug_video, show_progress=show)
-            return 0
+            track = pipeline.analyze(args.video, cfg, track_path, args.debug_video, show_progress=show)
+            return 0 if track.usable_frames else 1
 
         if args.cmd in ("run", "esegui"):
             track = pipeline.analyze(args.video, cfg, track_path, args.debug_video, show_progress=show)
@@ -156,6 +239,12 @@ def main(argv: list[str] | None = None) -> int:
                 track = None
             if track is None:
                 track = pipeline.analyze(args.video, cfg, track_path, show_progress=show)
+        if not track.usable_frames:
+            # Niente pannello in tutto il video: un "video finale" identico
+            # all'originale non serve a nessuno (il motivo è già stampato).
+            print("Video finale NON creato: il pannello verde non è mai stato trovato "
+                  "(vedi i messaggi sopra e 'python -m greenframe verifica').", file=sys.stderr)
+            return 1
 
         if args.cmd in ("preview", "anteprima"):
             pipeline.preview(args.video, track, args.image, args.frame, args.out, cfg)

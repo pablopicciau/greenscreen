@@ -8,7 +8,7 @@ di qualsiasi parametro.
 
 | Consiglio | Perché |
 |---|---|
-| **Verde saturo e opaco** (cartoncino verde chroma, tessuto chroma, vernice verde opaca) | La chiave usa la "differenza di verde" `G − max(R,B)` e il colore esatto del pannello: più il verde è puro, più netta è la separazione da pelle e sfondo |
+| **Verde saturo e opaco** (cartoncino verde chroma, tessuto chroma, vernice verde opaca; un foglio stampato solo dopo la prova descritta sotto) | La chiave usa la "differenza di verde" `G − max(R,B)` e il colore esatto del pannello: più il verde è puro, più netta è la separazione da pelle e sfondo |
 | Superficie **liscia e rigida**, senza pieghe | Pieghe e riflessi diventano ombre sul quadro inserito; un cartoncino che si flette ha bordi curvi, mentre il quadro inserito è piano |
 | **Bordi dritti e netti** | I quattro lati sono la base del tracking (precisione misurata: 0.16 px) |
 | Se il pannello è una **tela con spessore**, colora di verde **solo il fronte**: lati bianchi o di un colore neutro | Quando giri il quadro i lati si vedono: se sono verdi si fondono con il fronte (bordo falsato fino a 58 px nei test) e restano come strisce verdi durante la rotazione, che nessun programma sa con cosa sostituire |
@@ -18,6 +18,97 @@ di qualsiasi parametro.
 Il pannello **bianco** non è supportato: il bianco si confonde con riflessi,
 pareti, maniche chiare e non permette di separare le mani in modo affidabile.
 Vedi `ANALISI_TECNICA.md` per le alternative.
+
+**Controlla sempre il colore prima di girare**: riprendi il pannello per
+qualche secondo con la luce dei tuoi video e lancia
+
+```bash
+python -m greenframe verifica prova_pannello.mp4 --out zone.png
+```
+
+Il comando dice com'è il verde *per la telecamera* ("ottimo", "buono", "al
+limite", "non adatto") e perché (troppo giallo, troppo azzurro, slavato,
+troppo scuro, sovraesposto). `zone.png` mostra le zone misurate, numerate.
+
+## Pannello stampato (foglio A4)
+
+Un foglio stampato in casa è comodo per le prove, ma **il verde che esce
+dalla stampante non è quello del file**. Nella prima prova reale un A4
+stampato "verde" è stato ripreso come giallo-oliva (R 133, G 132, B 72): per
+la telecamera il rosso era alto quanto il verde, quindi per il programma
+non era verde e il quadro non è mai stato trovato. Il colore dipende da
+stampante, inchiostri (una cartuccia del **ciano** quasi vuota fa uscire i
+verdi gialli), carta e luce. Per questo il colore non si sceglie a occhio,
+si misura:
+
+1. **Prendi il foglio di prova** con 12 verdi diversi e 4 quadrati neri
+   (marcatori) agli angoli: è già pronto in
+   [`docs/stampa/foglio_prova_verdi.pdf`](stampa/foglio_prova_verdi.pdf),
+   oppure lo crei con:
+
+   ```bash
+   python -m greenframe foglio --out foglio_prova.pdf
+   ```
+
+2. **Stampalo** con queste impostazioni:
+   * a colori (non in scala di grigi), qualità **alta/migliore**, niente
+     "bozza" o "risparmio inchiostro";
+   * su carta **opaca e spessa**: carta fotografica opaca ("matte") o carta
+     per inkjet da 160-250 g/m². La carta comune da 80 g assorbe
+     l'inchiostro (colori slavati) e si piega; la carta **lucida** fa
+     riflessi, che il programma scambia per mani;
+   * nel driver scegli il tipo di carta che stai usando e lascia la gestione
+     del colore automatica; dimensione "effettiva" / 100%;
+   * se i verdi escono gialli o spenti: controlla il livello della cartuccia
+     del ciano e fai la pulizia delle testine.
+3. **Riprendi il foglio** con il telefono: qualche secondo di video, nello
+   stesso posto e con la stessa luce dei tuoi Reel, con il foglio intero
+   nell'inquadratura, ben a fuoco e senza riflessi. Non coprire i quadrati
+   neri.
+4. **Verifica** il video (o una foto):
+
+   ```bash
+   python -m greenframe verifica foglio.mp4 --out campioni.png
+   ```
+
+   Il programma trova da solo il foglio (anche inclinato), misura i 12
+   campioni e il bianco della carta e stampa una tabella con il giudizio di
+   ciascuno e il campione **consigliato**. Dice anche se la luce è calda o
+   fredda e se la stampa tende al giallo (poco ciano).
+5. **Stampa il pannello** con il campione consigliato (es. il 7). Con
+   `--aspect` il verde ha le proporzioni del tuo quadro e i segni di taglio:
+
+   ```bash
+   python -m greenframe foglio --campione 7 --aspect 40x50 --out pannello.pdf
+   ```
+
+   Senza `--aspect` il verde copre tutto il foglio: stampa senza bordi se
+   la stampante lo permette, altrimenti **rifila il bordo bianco**.
+6. **Incolla il foglio su un supporto rigido** (cartone, cartoncino spesso,
+   pannello di forex o di gommapiuma): un foglio che si piega ha bordi curvi
+   e ombre che il quadro inserito non può seguire.
+7. Riprendi il pannello finito e lancia di nuovo `verifica` per conferma.
+
+Se **nessun campione** risulta adatto, con quella stampante e quella luce un
+pannello stampato non funziona. Alternative concrete, spesso migliori anche
+quando la stampa riesce:
+
+* **cartoncino colorato** verde brillante, opaco: "verde prato" o
+  "smeraldo", non "verde mela", "pisello" od "oliva" (tendono al giallo);
+* **gomma crepla (EVA)** verde: opaca, rigida, economica;
+* **stoffa per chroma key** ("green screen") tesa su un cartone o un telaio;
+* per un **quadro grande**: una tela delle stesse misure dipinta con acrilico
+  verde opaco. Prima di dipingerla tutta, prova il colore su un pezzetto e
+  verificalo con `python -m greenframe verifica`.
+
+Un foglio A4 va bene per **provare** il programma; per i Reel con quadri
+grandi serve un pannello delle dimensioni (o almeno delle proporzioni) del
+quadro.
+
+**Invia al computer il video originale.** WhatsApp ricomprime e rimpicciolisce
+i video (nella prova: 478×850 invece del Full HD del telefono) e peggiora sia
+il colore sia la precisione dei bordi. Usa il cavo, Google Drive / iCloud, o
+su WhatsApp "invia come documento".
 
 ## La scena
 
@@ -76,6 +167,10 @@ Consigli specifici:
 ## Luce
 
 * Luce **morbida e uniforme** sul pannello (finestra con tenda, luce diffusa).
+* Luce **neutra**: luce del giorno o lampade LED da 4000-5500 K. Con una luce
+  calda (lampadine gialle) i verdi tendono al giallo e un pannello al limite
+  smette di essere riconosciuto. `verifica` sul foglio di prova lo segnala
+  misurando il bianco della carta.
 * Le ombre delle mani sul pannello vengono trasferite sul quadro inserito
   (è voluto: aumenta il realismo). Ombre molto scure però riducono la qualità
   della chiave. Con `--lighting 0.6` le ombre sul quadro si attenuano.
@@ -96,12 +191,17 @@ Consigli specifici:
 
 ## Verifica prima di pubblicare
 
+0. Se il pannello è nuovo, controlla il colore con
+   `python -m greenframe verifica prova_pannello.mp4` (vedi sopra).
 1. Lancia l'analisi con il video di debug:
    `python -m greenframe analyze --video ripresa.mp4 --debug-video controllo.mp4`
 2. Guarda `controllo.mp4`: il contorno colorato deve seguire il pannello.
    Verde = misurato, arancio = un lato ricostruito (coperto), rosso = perso.
 3. Se qualcosa non va, una riga di testo in alto indica il motivo
-   (es. "nessuna zona verde adatta").
+   (es. "nessuna zona verde adatta"). Se il pannello non viene mai trovato,
+   l'analisi misura la zona colorata più grande del video e spiega perché
+   non è verde per il programma (per esempio "appare giallo/oliva"); in
+   questo caso il video finale non viene creato.
 4. Il riepilogo dell'analisi riporta anche l'esposizione stimata (gradi di
    otturatore) e la nitidezza: se ti sembrano sbagliati puoi forzarli con
    `--shutter 180` e `--lens-blur 0.7`.

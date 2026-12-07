@@ -124,6 +124,34 @@ L'analisi salva la traccia in `ripresa.track.json` accanto al video: i comandi
 `render` e `preview` la riusano automaticamente (una traccia creata da una
 versione precedente viene rifatta).
 
+### Il pannello è abbastanza verde?
+
+Prima di girare, riprendi il pannello per qualche secondo con la luce dei
+tuoi video e controlla come lo vede la telecamera:
+
+```bash
+python -m greenframe verifica prova_pannello.mp4 --out zone.png
+```
+
+Per un **pannello stampato** il colore giusto dipende da stampante, carta e
+luce: stampa prima il foglio di prova con 12 verdi
+([docs/stampa/foglio_prova_verdi.pdf](docs/stampa/foglio_prova_verdi.pdf),
+oppure il primo comando qui sotto), riprendilo, e `verifica` ti dice quale
+numero stampare come pannello (istruzioni complete in
+[docs/GUIDA_RIPRESE.md](docs/GUIDA_RIPRESE.md#pannello-stampato-foglio-a4)):
+
+```bash
+python -m greenframe foglio --out foglio_prova.pdf
+```
+
+```bash
+python -m greenframe verifica foglio_ripreso.mp4
+```
+
+```bash
+python -m greenframe foglio --campione 7 --aspect 40x50 --out pannello.pdf
+```
+
 ## Come funziona (in breve)
 
 1. **Colore**: FFmpeg decodifica il video senza convertirlo; la GPU ricostruisce
@@ -209,6 +237,8 @@ greenframe/           pacchetto Python
   blur_estimation.py  nitidezza e tempo di esposizione dai bordi
   render.py           rendering su GPU (chiave, quadro, motion blur, compositing)
   image_fit.py        fill/fit, caricamento immagini
+  panel_check.py      verifica del colore del pannello (comando 'verifica')
+  panel_sheet.py      foglio di prova dei verdi e pannello da stampare (PDF)
   video_io.py         FFmpeg (piani YUV, HDR, encoder), metadati
   pipeline.py         analisi, rendering, anteprima, debug
   cli.py              riga di comando
@@ -219,6 +249,7 @@ tools/
   benchmark.py              precisione e qualità rispetto al composito perfetto
 tests/                test automatici (pytest)
 docs/                 analisi tecnica e guida alle riprese
+  stampa/             foglio di prova dei verdi (PDF A4 pronto da stampare)
 ```
 
 ## Limiti noti
@@ -243,6 +274,11 @@ docs/                 analisi tecnica e guida alle riprese
   larghezza). Tieni almeno un bordo verticale nell'inquadratura.
 * **Lati della tela verdi**: restano strisce verdi mentre il quadro è di
   spalle o di taglio. Colora di verde solo il fronte.
-* Provato su video sintetici (anche il reveal) e su tre clip reali (telefoni
-  con schermo verde tenuti in mano): manca ancora la prova su una tua
-  ripresa con il pannello.
+* **Foglio stampato in casa**: spesso esce giallo-oliva per la telecamera
+  (prima prova reale: R 133, G 132, B 72) e non viene riconosciuto. Usa il
+  foglio di prova e `verifica` per scegliere il verde, oppure un cartoncino,
+  la crepla o la stoffa verdi (vedi la guida alle riprese).
+* Provato su video sintetici (anche il reveal), su tre clip reali (telefoni
+  con schermo verde tenuti in mano) e su una tua ripresa con un foglio A4
+  stampato, che per la telecamera non era verde: manca ancora la prova su
+  una tua ripresa con un pannello verde adatto.

@@ -27,6 +27,7 @@ from .blur_estimation import estimate_blur
 from .config import Config
 from .device import describe, get_device
 from .image_fit import load_image
+from .panel_check import GRADE_RULES, WEAK_GREEN_PURITY, diagnose_frames
 from .render import Renderer
 from .smoothing import flag_inconsistent_sides, smooth_track
 from .keyer import PanelColor
@@ -74,6 +75,12 @@ def check_video(info: VideoInfo, log: Logger) -> None:
             "per colori più fedeli disattiva l'HDR nelle impostazioni della fotocamera.")
     if info.width * info.height > 1920 * 1080 * 1.1:
         log(f"Nota: video {info.width}x{info.height} oltre il Full HD: l'elaborazione sarà più lenta.")
+    if min(info.width, info.height) < 720:
+        # Caso reale: un video passato da WhatsApp arriva a 478x850 e ricompresso.
+        log(f"Nota: video a bassa risoluzione ({info.width}x{info.height}). Se è passato da WhatsApp "
+            "o da un'altra app di messaggi è stato rimpicciolito e ricompresso: usa il file originale "
+            "del telefono (cavo, Google Drive o \"invia come documento\"), bordi e colori saranno "
+            "più precisi.")
 
 
 def analyze(video_path: str, cfg: Config, track_path: str | None = None,
@@ -92,6 +99,10 @@ def analyze(video_path: str, cfg: Config, track_path: str | None = None,
         # La conversione del colore (GPU) del fotogramma successivo procede in
         # parallelo al rilevamento (CPU) di quello attuale.
         frames = prefetch((conv.bgr_u8(f) for f in reader), 3)
+        # Qualche fotogramma rimpicciolito da parte: se il pannello non si trova
+        # servono a spiegare perché (per esempio un foglio che esce giallo-oliva).
+        samples: list[np.ndarray] = []
+        frames = _keep_samples(frames, info.n_frames, samples)
         track = track_frames(frames, (info.width, info.height), info.fps, cfg, prog)
     prog.done()
     # Bersagli sbagliati (es. un verde dello sfondo agganciato mentre il quadro
@@ -123,9 +134,17 @@ def analyze(video_path: str, cfg: Config, track_path: str | None = None,
             if not info_blur["shutter_observable"]:
                 log("Nota: pannello quasi fermo, tempo di esposizione non misurabile (uso 180°).")
     log(track.summary())
-    if track.n_frames and track.status.count(STATUS_LOST) == track.n_frames:
+    if track.n_frames and not track.usable_frames:
         log("ERRORE: quadro verde mai trovato. Controlla che il pannello sia ben illuminato "
             "e di un verde saturo (vedi docs/GUIDA_RIPRESE.md).")
+        for line in diagnose_frames(samples):
+            log("  " + line)
+    elif track.green_ratio is not None and track.green_ratio < WEAK_GREEN_PURITY:
+        # Trovato, ma con un verde debole: la scontornatura sarà imprecisa.
+        log(f"ATTENZIONE: il verde del pannello è debole (purezza {track.green_ratio:.2f}, "
+            f"ottimo da {GRADE_RULES[0][2]:.2f}): bordi e dita davanti al pannello saranno "
+            "meno precisi. Controlla il colore con 'python -m greenframe verifica' "
+            "(vedi docs/GUIDA_RIPRESE.md, \"Pannello stampato\").")
     if track_path:
         track.save(track_path)
         log(f"Traccia salvata in {track_path}")
@@ -133,6 +152,17 @@ def analyze(video_path: str, cfg: Config, track_path: str | None = None,
         write_debug_video(info, track, debug_video, cfg, show_progress)
         log(f"Video di debug salvato in {debug_video}")
     return track
+
+
+def _keep_samples(frames, n_frames: int, store: list, count: int = 8, max_side: int = 640):
+    """Passa i fotogrammi invariati, tenendone ``count`` (rimpiccioliti) in ``store``."""
+    step = max(n_frames // count, 1)
+    for i, frame in enumerate(frames):
+        if i % step == step // 2 and len(store) < count:
+            scale = max_side / max(frame.shape[:2])
+            store.append(frame.copy() if scale >= 1 else
+                         cv2.resize(frame, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA))
+        yield frame
 
 
 def _extend_backward(info: VideoInfo, track: Track, cfg: Config, device) -> int:

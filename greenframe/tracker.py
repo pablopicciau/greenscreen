@@ -40,7 +40,10 @@ from .keyer import PanelColor, generic_green_mask
 # quadri grandi fuori inquadratura) ed esposizione stimata senza i lati
 # accanto ai quali si vede lo spessore della tela: le tracce precedenti
 # vengono rifatte.
-TRACK_VERSION = 3
+# 4: un rilevamento è "forte" solo con la forma di un quadrilatero (verde agli
+# angoli): le tracce precedenti potevano tenere un oggetto verde dello sfondo
+# scambiato per il pannello, quindi vengono rifatte.
+TRACK_VERSION = 4
 
 # Stati possibili di un fotogramma nella traccia.
 STATUS_OK = "ok"              # misurato
@@ -86,6 +89,11 @@ class Track:
     @property
     def n_frames(self) -> int:
         return len(self.status)
+
+    @property
+    def usable_frames(self) -> int:
+        """Fotogrammi in cui il quadro verrà inserito (angoli finali validi)."""
+        return 0 if self.smooth is None else int((~np.isnan(self.smooth[:, 0, 0])).sum())
 
     # -- serializzazione --------------------------------------------------
     def save(self, path: str | Path) -> None:
@@ -153,13 +161,16 @@ class Track:
         """Riepilogo leggibile della qualità del tracking."""
         n = self.n_frames
         counts = {s: self.status.count(s) for s in (STATUS_OK, STATUS_MODEL, STATUS_PREDICTED, STATUS_LOST)}
-        usable = 0 if self.smooth is None else int((~np.isnan(self.smooth[:, 0, 0])).sum())
+        usable = self.usable_frames
         lines = [
             f"Fotogrammi: {n}  ({n / max(self.fps, 1e-6):.1f} s a {self.fps:.3f} fps)",
             f"  misurati: {counts[STATUS_OK]}   con lato ricostruito: {counts[STATUS_MODEL]}   "
             f"previsti: {counts[STATUS_PREDICTED]}   persi: {counts[STATUS_LOST]}",
             f"  fotogrammi con sostituzione: {usable}/{n}",
         ]
+        if not usable:
+            # Niente da inserire: proporzioni e focale verrebbero da bersagli scartati.
+            return "\n".join(lines)
         if self.panel_aspect:
             lines.append(f"Rapporto d'aspetto del pannello: {self.panel_aspect:.4f} ({self.aspect_source})")
             if not self.aspect_reliable and self.aspect_source != "utente":
@@ -280,9 +291,17 @@ def _update_color(color: PanelColor | None, frame: np.ndarray, quad: np.ndarray)
 
 
 def is_strong(det: Detection, tp) -> bool:
-    """True se il rilevamento è sicuramente il pannello (evidenza forte)."""
+    """True se il rilevamento è sicuramente il pannello (evidenza forte).
+
+    Oltre a lati ben visibili serve una forma da quadrilatero: al massimo
+    ``max_empty_corners`` angoli visibili senza verde (le dita possono coprirne
+    due). Una macchia verde tonda dello sfondo ha tutti e quattro gli angoli
+    del quad vuoti: non diventa mai "il pannello".
+    """
     good_sides = int((det.measured & (det.support >= 0.5)).sum())
-    return det.confidence >= tp.strong_confidence and good_sides >= tp.strong_sides
+    empty_corners = int(np.sum(det.corner_fill < tp.empty_corner_fill))   # NaN = non visibile
+    return (det.confidence >= tp.strong_confidence and good_sides >= tp.strong_sides
+            and empty_corners <= tp.max_empty_corners)
 
 
 def _quad_iou(a: np.ndarray, b: np.ndarray) -> float:

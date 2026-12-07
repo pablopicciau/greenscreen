@@ -77,11 +77,44 @@ class Detection:
     color: PanelColor | None = None
     # Probabilità (0-1) che ogni lato sia il bordo di un oggetto davanti (NaN = non misurabile).
     impostor: np.ndarray = field(default_factory=lambda: np.full(4, np.nan))
+    # Frazione di verde vicino a ciascun angolo (NaN = angolo fuori dall'immagine):
+    # un pannello è un quadrilatero, il verde arriva fino agli angoli.
+    corner_fill: np.ndarray = field(default_factory=lambda: np.full(4, np.nan))
 
 
 # ---------------------------------------------------------------------------
 # Funzioni di supporto
 # ---------------------------------------------------------------------------
+
+def _corner_fill(comp: np.ndarray, quad_small: np.ndarray, frac: float = 0.15) -> np.ndarray:
+    """Frazione di verde vicino a ciascun angolo del quad (NaN se l'angolo non si vede).
+
+    La zona di ogni angolo è il parallelogramma che parte dall'angolo e copre il
+    15% dei due lati adiacenti. Un pannello è un quadrilatero: il verde arriva
+    fino agli angoli, salvo le dita sopra. Una macchia tonda, una pianta o un
+    oggetto qualsiasi agganciati per sbaglio lasciano vuoti gli angoli del quad
+    (prova reale: con il pannello non riconosciuto il programma agganciava una
+    piccola macchia verde dello sfondo).
+
+    ``comp`` è la maschera (uint8 0/1) del verde nella ROI ridotta, ``quad_small``
+    il quad nelle stesse coordinate. Gli angoli che cadono per più di metà fuori
+    dalla maschera (fuori dall'inquadratura) valgono NaN: non sono giudicabili.
+    """
+    out = np.full(4, np.nan)
+    for k in range(4):
+        c = quad_small[k]
+        a = quad_small[(k + 1) % 4] - c
+        b = quad_small[(k - 1) % 4] - c
+        poly = np.array([c, c + frac * a, c + frac * (a + b), c + frac * b])
+        expected = abs(geo.quad_area(poly))
+        region = np.zeros(comp.shape, np.uint8)
+        cv2.fillConvexPoly(region, np.round(poly).astype(np.int32), 1)
+        n = int(region.sum())
+        if n < 4 or n < 0.5 * expected:
+            continue                       # troppo piccolo o fuori dall'immagine
+        out[k] = float(comp[region > 0].mean())
+    return out
+
 
 def _roi_from_prior(prior: np.ndarray | None, shape: tuple[int, int], margin: float):
     """Rettangolo di ricerca (x0, y0, x1, y1) attorno al quad previsto."""
@@ -908,6 +941,8 @@ def detect_quad(
     green_ratio_now = float(np.median(purity)) if purity.size else kp.r_min
 
     confidence = float(np.mean(np.where(measured, support, 0.0)))
+    # Forma: quanto verde arriva agli angoli (vedi _corner_fill e tracker.is_strong).
+    corner_fill = _corner_fill(comp, to_small(quad))
     return Detection(
         quad=quad,
         support=support,
@@ -920,4 +955,5 @@ def detect_quad(
         edge_width=widths,
         color=color_used,
         impostor=impostor,
+        corner_fill=corner_fill,
     )
